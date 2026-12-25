@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import sys
+from dataclasses import replace
 from os import environ
 
 import cv2
@@ -13,7 +14,8 @@ environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'
 from capture import LidarCapture
 from config import load_config
 from gamepad_manager import GamepadManager
-from huskylens_controls import HuskylensLightControl
+from huskylens_controls import ColorDetectionReporter, ColorServoTrigger, HuskylensLightControl
+from protocol import HUSKYLENS_ALGORITHM_COLOR_RECOGNITION, SERVO_TYPE_CONTINUOUS
 from render import (
     GRID_GAP,
     SCREEN_BAND_TOP,
@@ -110,6 +112,8 @@ class BotController():
 
         gamepad = GamepadManager(startup_servo_types, config.servo_angle_limits, config.gamepad_actions)
         sound = SoundControls(config.ip, config.timeout, client)
+        color_reporter = ColorDetectionReporter()
+        color_servo_trigger = ColorServoTrigger(client)
         last_bump_ts = 0.0
         gamepad_enabled = True
         gamepad.initialize()
@@ -131,6 +135,12 @@ class BotController():
                         gamepad_enabled = False
 
                 snapshot = state.snapshot()
+                color_detected = color_reporter.update(
+                    snapshot,
+                    controls.huskylens_algorithm_var.get() == "COLOR",
+                    client.command_status("huskylens-algorithm"),
+                )
+                color_servo_trigger.update(color_detected)
                 if snapshot.imu_bump_ts > last_bump_ts:
                     last_bump_ts = snapshot.imu_bump_ts
                     gamepad.try_rumble(1.0, 1.0, RUMBLE_DURATION_MS)
@@ -183,6 +193,8 @@ class BotController():
         )
 
         gamepad = GamepadManager(startup_servo_types, config.servo_angle_limits, config.gamepad_actions)
+        color_reporter = ColorDetectionReporter()
+        color_servo_trigger = ColorServoTrigger(client)
         last_bump_ts = 0.0
         gamepad_enabled = True
         gamepad.initialize()
@@ -198,6 +210,12 @@ class BotController():
                         gamepad_enabled = False
 
                 snapshot = state.snapshot()
+                color_detected = color_reporter.update(
+                    snapshot,
+                    huskylens_controls.algorithm_index == HUSKYLENS_ALGORITHM_COLOR_RECOGNITION,
+                    client.command_status("huskylens-algorithm"),
+                )
+                color_servo_trigger.update(color_detected)
                 if snapshot.imu_bump_ts > last_bump_ts:
                     last_bump_ts = snapshot.imu_bump_ts
                     gamepad.try_rumble(1.0, 1.0, RUMBLE_DURATION_MS)
@@ -233,7 +251,10 @@ class BotController():
         logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
         config = load_config()
         ui_state_store = UiStateStore(config.ui_state_path)
-        ui_state = ui_state_store.load()
+        ui_state = replace(
+            ui_state_store.load(),
+            huskylens_algorithm_index=HUSKYLENS_ALGORITHM_COLOR_RECOGNITION,
+        )
         lidar_capture = LidarCapture(config.capture_path) if config.capture_path else None
 
         startup_servo_types = ui_state.servo_types if ui_state.servo_types is not None else config.servo_types

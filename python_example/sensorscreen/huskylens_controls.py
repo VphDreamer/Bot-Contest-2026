@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Protocol
 
 import cv2
 import numpy as np
+
+from state import SensorSnapshot
+
+logger = logging.getLogger("sensorscreen")
 
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 PANEL_W = 480
@@ -24,6 +29,69 @@ ALGORITHMS = (
     (4, "COLOR"),
     (5, "TAG"),
 )
+
+
+class ColorDetectionReporter:
+    """Report new learned-color blocks without rereading the UDP socket."""
+
+    def __init__(self) -> None:
+        self._active = False
+        self._last_frame = None
+
+    def update(self, snapshot: SensorSnapshot, color_selected: bool, command_status: str) -> bool:
+        frame = snapshot.huskylens
+        if not color_selected or command_status not in ("SENT", "OK"):
+            self._active = False
+            self._last_frame = frame
+            return False
+        detected = (
+            frame is not None
+            and snapshot.huskylens_fresh
+            and frame.connected
+            and any(block.id > 0 for block in frame.blocks)
+        )
+        if not self._active:
+            self._active = True
+            self._last_frame = frame
+            return detected
+        if frame is None or frame is self._last_frame:
+            return detected
+        self._last_frame = frame
+        if not snapshot.huskylens_fresh or not frame.connected:
+            return False
+        for block in frame.blocks:
+            if block.id > 0:
+                logger.info(
+                    "HuskyLens color ID %d: x=%d y=%d width=%d height=%d (frame %d)",
+                    block.id, block.x_center, block.y_center, block.width, block.height,
+                    frame.frame_number,
+                )
+        return detected
+
+
+# TODO: Need to move it to a separate module/file for better organization.
+class ColorServoTrigger:
+    """Run the S2 continuous servo only while fresh color detections exist."""
+
+    def __init__(self, client: "ColorServoClient") -> None:
+        self.client = client
+        self._active = False
+
+    def update(self, detected: bool) -> None:
+        if detected == self._active:
+            return
+
+        # Update the continuous servo based on color detection status. 
+        #S2 
+        self.client.queue_set_servo_speed(2, 50 if detected else 0, force=True)
+        # S3 
+        self.client.queue_set_servo_speed(3, -50 if detected else 0, force=True)
+        self._active = detected
+
+
+class ColorServoClient(Protocol):
+    def queue_set_servo_speed(self, channel: int, speed: int, force: bool = False) -> None:
+        print(f"Setting servo speed: channel={channel}, speed={speed}, force={force}")
 
 
 class HuskylensControlClient(Protocol):
