@@ -12,10 +12,11 @@ import cv2
 
 environ['PYGAME_HIDE_SUPPORT_PROMPT'] = '1'
 from capture import LidarCapture
+from color_direction import ColorDirectionController
 from config import load_config
 from gamepad_manager import GamepadManager
-from huskylens_controls import ColorDetectionReporter, ColorServoTrigger, HuskylensLightControl
-from protocol import HUSKYLENS_ALGORITHM_COLOR_RECOGNITION, SERVO_TYPE_CONTINUOUS
+from huskylens_controls import ColorDetectionReporter, HuskylensLightControl
+from protocol import HUSKYLENS_ALGORITHM_COLOR_RECOGNITION
 from render import (
     GRID_GAP,
     SCREEN_BAND_TOP,
@@ -113,7 +114,7 @@ class BotController():
         gamepad = GamepadManager(startup_servo_types, config.servo_angle_limits, config.gamepad_actions)
         sound = SoundControls(config.ip, config.timeout, client)
         color_reporter = ColorDetectionReporter()
-        color_servo_trigger = ColorServoTrigger(client)
+        color_direction = ColorDirectionController(client)
         last_bump_ts = 0.0
         gamepad_enabled = True
         gamepad.initialize()
@@ -135,12 +136,12 @@ class BotController():
                         gamepad_enabled = False
 
                 snapshot = state.snapshot()
-                color_detected = color_reporter.update(
+                color_frame = color_reporter.update(
                     snapshot,
                     controls.huskylens_algorithm_var.get() == "COLOR",
                     client.command_status("huskylens-algorithm"),
                 )
-                color_servo_trigger.update(color_detected)
+                color_direction.update(color_frame, controls.servo_types())
                 if snapshot.imu_bump_ts > last_bump_ts:
                     last_bump_ts = snapshot.imu_bump_ts
                     gamepad.try_rumble(1.0, 1.0, RUMBLE_DURATION_MS)
@@ -194,7 +195,7 @@ class BotController():
 
         gamepad = GamepadManager(startup_servo_types, config.servo_angle_limits, config.gamepad_actions)
         color_reporter = ColorDetectionReporter()
-        color_servo_trigger = ColorServoTrigger(client)
+        color_direction = ColorDirectionController(client)
         last_bump_ts = 0.0
         gamepad_enabled = True
         gamepad.initialize()
@@ -210,12 +211,12 @@ class BotController():
                         gamepad_enabled = False
 
                 snapshot = state.snapshot()
-                color_detected = color_reporter.update(
+                color_frame = color_reporter.update(
                     snapshot,
                     huskylens_controls.algorithm_index == HUSKYLENS_ALGORITHM_COLOR_RECOGNITION,
                     client.command_status("huskylens-algorithm"),
                 )
-                color_servo_trigger.update(color_detected)
+                color_direction.update(color_frame, servo_controls.servo_types())
                 if snapshot.imu_bump_ts > last_bump_ts:
                     last_bump_ts = snapshot.imu_bump_ts
                     gamepad.try_rumble(1.0, 1.0, RUMBLE_DURATION_MS)

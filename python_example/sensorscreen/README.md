@@ -52,6 +52,30 @@ UDP acknowledgement.
 
 ## HuskyLens controls
 
+At startup SensorsScreen requests COLOR mode, overriding the previously saved mode.
+Train the desired colors on the HuskyLens itself; see the
+[color recognition guide](https://wiki.dfrobot.com/sen0305/docs/22645).
+For new, fresh frames in COLOR mode, the console logs each learned color ID and
+its bounding-box center (`x`, `y`), width, and height in 320x240 image pixels.
+No detection produces no position, and stale or disconnected frames are ignored.
+Changing modes stops color-position logging until COLOR is selected again.
+The mode command is sent without waiting for an acknowledgement, so `SENT`
+does not confirm the sensor accepted it; verify the mode on the sensor. Usable
+results depend on sensor and firmware readiness. Sound playback pauses HuskyLens
+updates.
+
+The color direction controller records learned IDs and follows the first one
+seen for the rest of the session, even if it temporarily disappears. It prints
+`TURN_LEFT`, `MOVE_FORWARD`, or `TURN_RIGHT` when the selected color's center
+is in the left, middle, or right third of the image. No direction is printed
+while the selected color is absent, the frame is stale/disconnected, or COLOR
+mode is inactive. Directions are printed when they change or the target
+reappears. It also sends speed commands to S2 and S3 when both are configured
+as continuous servos: forward `(+50, +50)`, left turn `(-50, +50)`, and right
+turn `(+50, -50)`. It sends zero speed to both when the target is absent or
+unusable. Servo modes are not forced at startup; configure S2 and S3 as
+continuous first. Manual and gamepad controls remain available.
+
 The top HuskyLens panel header includes HuskyLens-only controls:
 
 | Control | Firmware command | Behavior |
