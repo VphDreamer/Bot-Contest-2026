@@ -159,6 +159,7 @@ class BotController():
                     break
         finally:
             gamepad.shutdown()
+            color_direction.shutdown(controls.servo_types())
             controls.close()
         return controls.get_persisted_state()
 
@@ -237,6 +238,7 @@ class BotController():
         finally:
             gamepad.shutdown()
             sound_controls.stop()
+            color_direction.shutdown(servo_controls.servo_types())
         huskylens_settings = huskylens_controls.settings()
         return type(ui_state)(
             selected_screen=screen_controls.selected_screen,
